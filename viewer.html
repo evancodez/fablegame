@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<script>
+// the asset build takes seconds: ignore the dev server's automatic full reloads (other files of the
+// project change all the time); reload by hand. ?hot=1 restores the normal behaviour.
+(function () {
+  if (/[?&]hot=1/.test(location.search)) return;
+  const AEL = WebSocket.prototype.addEventListener;
+  WebSocket.prototype.addEventListener = function (t, f, o) {
+    if (t === 'message') {
+      const g = f;
+      f = function (e) {
+        try { const d = JSON.parse(e.data); if (d.type === 'full-reload' || d.type === 'error') { console.info('[viewer] reload ignored', d.path || ''); return; } } catch (_) {}
+        return g.call(this, e);
+      };
+    }
+    return AEL.call(this, t, f, o);
+  };
+})();
+</script>
+<title>Killhouse — character viewer</title>
+<style>html,body{margin:0;height:100%;background:#111;overflow:hidden}canvas{display:block;width:100vw;height:100vh}#info{position:fixed;left:10px;top:8px;color:#ccc;font:12px ui-monospace,monospace;white-space:pre}</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="info">building…</div>
+<script type="module">
+// ?arms: first-person arms + guns viewer (src/fparmsviewer.js); otherwise the character viewer
+if (/[?&]arms\b/.test(location.search)) { document.title = 'Killhouse — first-person arms viewer'; import('/src/fparmsviewer.js'); }
+else import('/src/viewer.js');
+</script>
+</body>
+</html>

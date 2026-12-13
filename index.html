@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Killhouse — ballistics sandbox</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #d8d4cc; user-select: none; -webkit-user-select: none; }
+      canvas#game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+      #hud { position: fixed; inset: 0; pointer-events: none; }
+      #crosshair { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transition: opacity 0.12s; }
+      #crosshair i { position: absolute; background: rgba(235, 235, 225, 0.85); box-shadow: 0 0 2px rgba(0, 0, 0, 0.9); }
+      #crosshair { --gap: 7px; }
+      #crosshair .t, #crosshair .b { width: 2px; height: 7px; left: -1px; }
+      #crosshair .l, #crosshair .r { height: 2px; width: 7px; top: -1px; }
+      #crosshair .t { top: calc(-7px - var(--gap)); }
+      #crosshair .b { top: var(--gap); }
+      #crosshair .l { left: calc(-7px - var(--gap)); }
+      #crosshair .r { left: var(--gap); }
+      #crosshair .d { width: 2px; height: 2px; left: -1px; top: -1px; opacity: 0.7; }
+      #hitmark { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; opacity: 0; transform: rotate(45deg); }
+      #hitmark::before, #hitmark::after { content: ''; position: absolute; background: #fff; }
+      #hitmark::before { left: 10px; top: 0; width: 2px; height: 22px; clip-path: polygon(0 0, 100% 0, 100% 30%, 0 30%, 0 70%, 100% 70%, 100% 100%, 0 100%); }
+      #hitmark::after { top: 10px; left: 0; height: 2px; width: 22px; clip-path: polygon(0 0, 30% 0, 30% 100%, 0 100%, 0 0, 70% 0, 100% 0, 100% 100%, 70% 100%, 70% 0); }
+      #ammo { position: absolute; right: 34px; bottom: 28px; text-align: right; text-shadow: 0 1px 3px #000; }
+      #ammo .n { font-size: 40px; font-weight: 600; letter-spacing: 1px; }
+      #ammo .n small { font-size: 18px; opacity: 0.6; font-weight: 400; }
+      #ammo .m { font-size: 11px; letter-spacing: 3px; opacity: 0.55; margin-top: 2px; }
+      #stats { position: absolute; left: 34px; bottom: 28px; font-size: 11px; letter-spacing: 2px; opacity: 0.6; text-shadow: 0 1px 3px #000; line-height: 1.7; }
+      #msg { position: absolute; left: 50%; top: 62%; transform: translateX(-50%); font-size: 12px; letter-spacing: 4px; opacity: 0; transition: opacity 0.2s; text-shadow: 0 1px 3px #000; }
+      #aimdot { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; border-radius: 50%; background: #ff4a3a; box-shadow: 0 0 6px 2px rgba(255, 50, 30, 0.8), 0 0 1px 1px rgba(0, 0, 0, 0.55); opacity: 0; }
+      #prompt { position: absolute; left: 50%; top: 58%; transform: translateX(-50%); font-size: 11px; letter-spacing: 3px; color: #e8e2d6; text-shadow: 0 1px 3px #000; opacity: 0; transition: opacity 0.15s; white-space: nowrap; }
+      #prompt b { display: inline-block; border: 1px solid rgba(232, 226, 214, 0.7); padding: 1px 6px; margin-right: 8px; font-weight: 400; }
+      #wname { font-size: 10px; letter-spacing: 3px; opacity: 0.4; margin-top: 3px; }
+      #health { position: absolute; left: 34px; bottom: 96px; width: 190px; height: 5px; background: rgba(0, 0, 0, 0.45); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12); }
+      #hpFill { height: 100%; width: 100%; background: #d8d4cc; transition: width 0.12s; }
+      #dmg { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, rgba(120, 0, 0, 0) 38%, rgba(120, 4, 0, 0.5) 78%, rgba(70, 0, 0, 0.85) 100%); }
+      #dmgdir { position: absolute; left: 50%; top: 50%; width: 0; height: 0; opacity: 0; transition: opacity 0.25s; }
+      #dmgdir i { position: absolute; left: -70px; top: -190px; width: 140px; height: 26px; border-radius: 50%; border-top: 5px solid rgba(214, 40, 28, 0.9); filter: blur(1.2px); }
+      #dead { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity 0.8s; background: radial-gradient(ellipse at center, rgba(30, 0, 0, 0.25), rgba(8, 0, 0, 0.8)); font-size: 26px; letter-spacing: 16px; color: #d9cfc0; text-shadow: 0 2px 8px #000; }
+      .detect { position: absolute; left: 50%; top: 50%; width: 0; height: 0; opacity: 0; transition: opacity 0.2s; --f: 0; }
+      .detect i, .detect b { position: absolute; left: -52px; top: -168px; width: 104px; height: 22px; border-radius: 50%; }
+      .detect i { border-top: 3px solid rgba(240, 235, 220, 0.35); }
+      .detect b { border-top: 3px solid #e9c46a; clip-path: inset(0 calc(50% - var(--f) * 50%) 0 calc(50% - var(--f) * 50%)); filter: drop-shadow(0 0 3px rgba(0, 0, 0, 0.8)); }
+      .detect.hot b { border-top-color: #e2412f; }
+      .detect.search b { border-top-color: #e58a3a; }
+      #tier { position: absolute; left: 50%; top: 24px; transform: translateX(-50%); text-align: center; font-size: 10px; letter-spacing: 5px; text-shadow: 0 1px 3px #000; opacity: 0.8; transition: color 0.3s; }
+      #tier .pips { display: flex; gap: 4px; justify-content: center; margin-top: 6px; }
+      #tier .pips i { width: 26px; height: 3px; background: rgba(255, 255, 255, 0.16); transition: background 0.3s; }
+      #tier[data-t='1'] { color: #e9c46a; } #tier[data-t='2'] { color: #e58a3a; } #tier[data-t='3'] { color: #e2412f; }
+      #tier[data-t='1'] .pips i:nth-child(-n + 2) { background: #e9c46a; }
+      #tier[data-t='2'] .pips i:nth-child(-n + 3) { background: #e58a3a; }
+      #tier[data-t='3'] .pips i { background: #e2412f; }
+      #tier[data-t='0'] .pips i:nth-child(1) { background: rgba(216, 212, 204, 0.7); }
+      #tier .alarm { display: none; margin-top: 5px; font-size: 9px; letter-spacing: 4px; color: #e2412f; animation: pulse 1s infinite; }
+      #tier.alarm .alarm { display: block; }
+      #subs { position: absolute; left: 50%; bottom: 17%; transform: translateX(-50%); max-width: 60%; text-align: center; font-size: 13px; letter-spacing: 1.5px; font-style: italic; color: #e9e4d8; text-shadow: 0 1px 4px #000, 0 0 12px rgba(0,0,0,0.7); opacity: 0; transition: opacity 0.25s; white-space: nowrap; }
+      #subs[data-loud="1"] { font-style: normal; font-weight: 600; letter-spacing: 3px; color: #ffd9c2; }
+      #throw { position: absolute; right: 34px; bottom: 112px; text-align: right; font-size: 11px; letter-spacing: 3px; text-shadow: 0 1px 3px #000; opacity: 0.75; line-height: 1.7; }
+      #throw span { opacity: 0.45; } #throw span.sel { opacity: 1; color: #efe9dc; } #throw span.out { color: #d0453a; }
+      #whiteout { position: absolute; inset: 0; background: #fff; opacity: 0; }
+      #lightbar { position: absolute; left: 34px; bottom: 118px; width: 190px; font-size: 9px; letter-spacing: 3px; opacity: 0.6; text-shadow: 0 1px 3px #000; }
+      #lightbar .bar { height: 3px; background: rgba(0, 0, 0, 0.45); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1); margin-top: 4px; }
+      #lightFill { height: 100%; width: 100%; background: #c9a56a; transition: width 0.25s; }
+      #lightbar .lbl2 { margin-top: 7px; }
+      #noiseFill { height: 100%; width: 0%; background: #5f7f95; transition: width 0.12s; }
+      #maps { display: flex; gap: 10px; margin: 0 0 22px; }
+      #maps button { pointer-events: auto; flex: 1; text-align: left; font: inherit; color: #d8d4cc; background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(216, 212, 204, 0.22); padding: 10px 12px; cursor: pointer; }
+      #maps button b { display: block; font-size: 12px; letter-spacing: 4px; font-weight: 600; color: #efe9dc; margin-bottom: 4px; }
+      #maps button span { font-size: 10px; letter-spacing: 1px; opacity: 0.6; line-height: 1.5; display: block; }
+      #maps button.on { border-color: #c9a56a; background: rgba(201, 165, 106, 0.14); }
+      #maps button.on b { color: #c9a56a; }
+      #maps button:hover { border-color: rgba(201, 165, 106, 0.7); }
+      #objective { position: absolute; left: 34px; top: 26px; font-size: 11px; letter-spacing: 3px; line-height: 1.8; text-shadow: 0 1px 3px #000; opacity: 0.75; white-space: pre; }
+      #objective b { font-weight: 400; color: #c9a56a; }
+      #objective .hot { color: #e2412f; }
+      #clear { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; opacity: 0; transition: opacity 0.8s; background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.2), rgba(0, 0, 0, 0.7)); color: #efe9dc; text-shadow: 0 2px 8px #000; }
+      #clear h3 { font-size: 26px; letter-spacing: 16px; font-weight: 600; margin: 0 0 12px; }
+      #clear p { font-size: 11px; letter-spacing: 4px; opacity: 0.7; margin: 3px 0; }
+      #padBtn { margin-top: 22px; pointer-events: auto; font: inherit; font-size: 11px; letter-spacing: 3px; color: #c9a56a; background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(201, 165, 106, 0.5); padding: 8px 14px; cursor: pointer; }
+      #padBtn:hover { background: rgba(201, 165, 106, 0.15); }
+      #padInfo { font-size: 10px; letter-spacing: 1px; opacity: 0.6; margin-top: 8px; min-height: 14px; }
+      #panel h2 { font-size: 10px; letter-spacing: 4px; font-weight: 400; opacity: 0.5; margin: 18px 0 6px; }
+      #overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at center, rgba(8, 7, 6, 0.55), rgba(0, 0, 0, 0.92)); cursor: pointer; transition: opacity 0.25s; }
+      #overlay.hidden { opacity: 0; pointer-events: none; }
+      #panel { max-width: 560px; padding: 0 24px; }
+      #panel h1 { font-size: 30px; letter-spacing: 12px; font-weight: 600; margin: 0 0 4px; color: #efe9dc; }
+      #panel .sub { font-size: 11px; letter-spacing: 4px; opacity: 0.55; margin-bottom: 30px; }
+      #panel table { border-collapse: collapse; font-size: 12px; letter-spacing: 1px; }
+      #panel td { padding: 4px 22px 4px 0; opacity: 0.85; }
+      #panel td:first-child { color: #c9a56a; white-space: nowrap; }
+      #panel .go { margin-top: 30px; font-size: 13px; letter-spacing: 6px; color: #efe9dc; animation: pulse 1.6s infinite; }
+      #loading { font-size: 12px; letter-spacing: 4px; opacity: 0.7; }
+      @keyframes pulse { 50% { opacity: 0.35; } }
+    </style>
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+    <div id="hud">
+      <div id="dmg"></div>
+      <div id="dmgdir"><i></i></div>
+      <div id="aimdot"></div>
+      <div id="prompt"></div>
+      <div id="crosshair"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><i class="d"></i></div>
+      <div id="hitmark"></div>
+      <div id="msg"></div>
+      <div id="ammo"><div class="n"><span id="ammoN">30</span> <small>/ <span id="ammoR">∞</span></small></div><div class="m" id="fireMode">AUTO · 5.56</div><div id="wname"></div></div>
+      <div id="health"><div id="hpFill"></div></div>
+      <div id="stats"></div>
+      <div id="detects"></div>
+      <div id="tier" data-t="0"><span id="tierText">UNDETECTED</span><div class="pips"><i></i><i></i><i></i><i></i></div><div class="alarm">ALARM RAISED</div></div>
+      <div id="throw"></div>
+      <div id="subs"></div>
+      <div id="lightbar">VISIBILITY<div class="bar"><div id="lightFill"></div></div><div class="lbl2">NOISE</div><div class="bar"><div id="noiseFill"></div></div></div>
+      <div id="objective"></div>
+      <div id="dead">KILLED IN ACTION</div>
+      <div id="clear"><h3 id="clearTitle">HOUSE CLEAR</h3><p id="clearInfo"></p><p>ENTER / OPTIONS · GO AGAIN</p></div>
+      <div id="whiteout"></div>
+    </div>
+    <div id="overlay">
+      <div id="panel">
+        <h1>KILLHOUSE</h1>
+        <div class="sub">TACTICAL FIREFIGHT · BALLISTICS · RAGDOLL · WOUNDS</div>
+        <div id="maps"></div>
+        <table>
+          <tr><td>WASD</td><td>move</td><td>SHIFT</td><td>sprint</td></tr>
+          <tr><td>MOUSE 1</td><td>fire</td><td>MOUSE 2</td><td>aim</td></tr>
+          <tr><td>Q / E</td><td>lean left, right</td><td>F</td><td>door / takedown / strike</td></tr>
+          <tr><td>G (hold to aim)</td><td>frag grenade</td><td>H (hold to aim)</td><td>flashbang</td></tr>
+          <tr><td>1 2 3 / WHEEL</td><td>pistol, rifle, shotgun</td><td>R</td><td>reload</td></tr>
+          <tr><td>C</td><td>crouch</td><td>SPACE</td><td>jump</td></tr>
+          <tr><td>V</td><td>first / third person</td><td>X</td><td>swap shoulder</td></tr>
+          <tr><td>B</td><td>fire mode</td><td>L</td><td>weapon light</td></tr>
+          <tr><td>T</td><td>slow motion</td><td>ESC</td><td>pause</td></tr>
+          <tr><td>M</td><td>next map</td><td>Z</td><td>strike / kick door in</td></tr>
+        </table>
+        <h2>CONTROLLER</h2>
+        <table>
+          <tr><td>STICKS</td><td>move, look</td><td>L3</td><td>sprint</td></tr>
+          <tr><td>R2 / L2</td><td>fire, aim</td><td>L1 / R1</td><td>lean left, right</td></tr>
+          <tr><td>✕</td><td>door / takedown / jump</td><td>○</td><td>crouch</td></tr>
+          <tr><td>□</td><td>reload</td><td>△</td><td>next weapon</td></tr>
+          <tr><td>R3</td><td>strike / takedown / kick door</td><td>D-PAD ← →</td><td>swap shoulder, light</td></tr>
+          <tr><td>D-PAD ↓ ↑ (hold)</td><td>frag, flashbang</td><td>TOUCHPAD</td><td>first / third person</td></tr>
+          <tr><td>CREATE</td><td>fire mode</td><td>OPTIONS</td><td>pause (← → picks the map)</td></tr>
+        </table>
+        <button id="padBtn">LINK DUALSENSE TRIGGERS</button>
+        <div id="padInfo">Rumble works as soon as a pad is plugged in. Adaptive triggers need this one-time link (Chrome or Edge, USB).</div>
+        <div class="go" id="go"><span id="loading">LOADING…</span></div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

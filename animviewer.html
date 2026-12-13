@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Killhouse — animation viewer</title>
+<style>html,body{margin:0;height:100%;background:#111;overflow:hidden}#game{display:block;width:100vw;height:100vh}#info{position:fixed;left:10px;top:8px;color:#ccc;font:12px ui-monospace,monospace;white-space:pre;z-index:3}#sheet{position:fixed;left:0;top:0;z-index:2;display:none;background:#222}</style>
+<script>
+  // This bench is driven by hand and takes a while to build its characters: keep Vite's client from
+  // reloading it whenever any file of the project changes (call __a.reloadAnim() to pick up edits).
+  window.WebSocket = class { constructor() { this.readyState = 0; } addEventListener() {} removeEventListener() {} send() {} close() {} };
+</script>
+</head>
+<body>
+<canvas id="game"></canvas>
+<canvas id="sheet"></canvas>
+<div id="info">loading…</div>
+<script type="module" src="/src/animviewer.js"></script>
+</body>
+</html>
